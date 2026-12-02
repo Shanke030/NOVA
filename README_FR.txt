@@ -8,6 +8,8 @@ CE QUI FONCTIONNE DÉJÀ
 - Création et suppression d'histoires.
 - Création et suppression de personnages.
 - Journal de conversation par histoire.
+- Mémoire manuelle : souvenirs généraux ou liés à une histoire, classés par type et importance.
+- Affichage des souvenirs associés à une histoire lors de son ouverture.
 - Sauvegarde locale automatique dans le navigateur.
 - Export et import des données en JSON.
 - Mise en cache PWA pour une utilisation hors connexion après installation initiale.
@@ -15,7 +17,8 @@ CE QUI FONCTIONNE DÉJÀ
 CE QUI N'EST PAS ENCORE INTÉGRÉ
 - Aucune intelligence artificielle ne génère encore les réponses.
 - Aucune génération d'image locale n'est intégrée.
-- La mémoire narrative automatique (résumés, relations, chronologie) reste à développer.
+- La mémoire narrative automatique (extraction des faits, résumés, relations et chronologie) reste à développer.
+- Les souvenirs de cette version doivent être ajoutés manuellement ; aucune IA ne les extrait encore des messages.
 - Ce prototype est une application web installable (PWA), PAS encore un APK Android natif.
 
 POUR L'OUVRIR

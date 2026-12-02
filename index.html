@@ -43,10 +43,19 @@
     <section id="memory" class="panel hidden">
       <h2>Mémoire de NOVA</h2>
       <p class="muted">Cette première version conserve localement tes histoires et personnages. La mémoire narrative automatique sera ajoutée avec le moteur IA local.</p>
-      <div class="memory-card"><strong id="memoryStories">0</strong><span>histoires sauvegardées</span></div>
-      <div class="memory-card"><strong id="memoryCharacters">0</strong><span>personnages sauvegardés</span></div>
-      <button id="exportData" class="secondary">Exporter mes données</button>
-      <label class="secondary import-label">Importer une sauvegarde<input id="importData" type="file" accept="application/json"></label>
+      <div class="memory-stats">
+        <div class="memory-card"><strong id="memoryStories">0</strong><span>histoires sauvegardées</span></div>
+        <div class="memory-card"><strong id="memoryCharacters">0</strong><span>personnages sauvegardés</span></div>
+        <div class="memory-card"><strong id="memoryNotes">0</strong><span>souvenirs enregistrés</span></div>
+      </div>
+      <div class="section-head memory-heading"><h3>Mes souvenirs importants</h3><button id="addMemory" class="small">＋ Ajouter un souvenir</button></div>
+      <p class="muted memory-explainer">Enregistre ici les faits que NOVA devra pouvoir retrouver : événements, secrets, promesses, relations ou détails du monde. Cette version les conserve sur cet appareil ; elle ne les extrait pas encore automatiquement des conversations.</p>
+      <div id="memoryList" class="stack"></div>
+      <p id="emptyMemory" class="empty">Aucun souvenir enregistré. Ajoute le premier pour commencer à construire la mémoire de NOVA.</p>
+      <div class="backup-actions">
+        <button id="exportData" class="secondary">Exporter mes données</button>
+        <label class="secondary import-label">Importer une sauvegarde<input id="importData" type="file" accept="application/json"></label>
+      </div>
     </section>
   </main>
 
@@ -74,8 +83,9 @@
 
   <dialog id="chatDialog" class="chat-dialog">
     <div class="dialog-head"><div><p class="eyebrow">AVENTURE EN COURS</p><h2 id="chatTitle">Histoire</h2></div><button id="closeChat" class="close">×</button></div>
+    <div id="storyMemory" class="story-memory hidden"></div>
     <div id="chatLog" class="chat-log"></div>
-    <p class="hint">Prototype : tes messages sont sauvegardés sur le téléphone. Le moteur d'intelligence artificielle local sera intégré dans une prochaine étape.</p>
+    <p class="hint">Tes messages et souvenirs sont sauvegardés sur cet appareil. Le moteur IA local n'est pas encore intégré : NOVA ne génère pas encore de réponses automatiquement.</p>
     <form id="messageForm" class="message-form"><textarea id="messageInput" rows="2" placeholder="Que fais-tu ?"></textarea><button class="primary" type="submit">Envoyer</button></form>
   </dialog>
 
