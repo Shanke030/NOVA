@@ -81,6 +81,29 @@
     </form>
   </dialog>
 
+  <dialog id="memoryDialog">
+    <form method="dialog" id="memoryForm">
+      <div class="dialog-head"><h2>Ajouter un souvenir</h2><button class="close" value="cancel" aria-label="Fermer">×</button></div>
+      <label>Histoire associée
+        <select id="memoryStory"><option value="">Mémoire générale (toutes les histoires)</option></select>
+      </label>
+      <label>Type de souvenir
+        <select id="memoryCategory">
+          <option value="Événement">Événement important</option>
+          <option value="Personnage">Personnage</option>
+          <option value="Relation">Relation</option>
+          <option value="Lieu">Lieu / univers</option>
+          <option value="Promesse">Promesse / objectif</option>
+          <option value="Secret">Secret</option>
+          <option value="Autre">Autre</option>
+        </select>
+      </label>
+      <label>Souvenir à conserver<textarea id="memoryText" rows="4" required maxlength="2000" placeholder="Écris ici le fait que NOVA doit retenir…"></textarea></label>
+      <label class="check-label"><input id="memoryImportant" type="checkbox" checked> Souvenir essentiel</label>
+      <button class="primary" type="submit">Enregistrer le souvenir</button>
+    </form>
+  </dialog>
+
   <dialog id="chatDialog" class="chat-dialog">
     <div class="dialog-head"><div><p class="eyebrow">AVENTURE EN COURS</p><h2 id="chatTitle">Histoire</h2></div><button id="closeChat" class="close">×</button></div>
     <div id="storyMemory" class="story-memory hidden"></div>
