@@ -135,11 +135,20 @@ $("characterForm").onsubmit = event => {
   $("characterForm").reset(); $("characterDialog").close(); save();
 };
 
-$("addMemory").onclick = () => {
-  updateMemoryStoryOptions();
-  if (activeStory) $("memoryStory").value = activeStory.id;
-  $("memoryDialog").showModal();
+window.openMemoryDialog = () => {
+  const dialog = $("memoryDialog");
+  if (!dialog) { alert("Fenêtre de mémoire introuvable. Vérifie que index.html est bien à jour."); return; }
+  try { updateMemoryStoryOptions(); } catch (error) { console.error(error); }
+  if (activeStory && $("memoryStory")) $("memoryStory").value = activeStory.id;
+  try {
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+  } catch (error) {
+    console.error("Impossible d'ouvrir la fenêtre mémoire", error);
+    dialog.setAttribute("open", "");
+  }
 };
+$("addMemory").addEventListener("click", window.openMemoryDialog);
 $("memoryForm").onsubmit = event => {
   event.preventDefault();
   const text = $("memoryText").value.trim();
