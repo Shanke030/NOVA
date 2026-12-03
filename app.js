@@ -1,5 +1,5 @@
 const KEY = "nova-starter-v1";
-let data = { stories: [], characters: [], memories: [] };
+let data = { stories: [], characters: [], memories: [], settings: { autoMemory: true } };
 let activeStory = null;
 const $ = id => document.getElementById(id);
 const makeId = () => (crypto.randomUUID ? crypto.randomUUID() : `nova-${Date.now()}-${Math.random().toString(16).slice(2)}`);
@@ -9,6 +9,8 @@ function normalizeData(value) {
   clean.stories = Array.isArray(clean.stories) ? clean.stories : [];
   clean.characters = Array.isArray(clean.characters) ? clean.characters : [];
   clean.memories = Array.isArray(clean.memories) ? clean.memories : [];
+  clean.settings = clean.settings && typeof clean.settings === "object" ? clean.settings : {};
+  if (typeof clean.settings.autoMemory !== "boolean") clean.settings.autoMemory = true;
   clean.stories.forEach(story => {
     if (!Array.isArray(story.messages)) story.messages = [];
     if (!story.id) story.id = makeId();
@@ -51,6 +53,44 @@ function storyName(id) {
   return data.stories.find(story => story.id === id)?.title || "Histoire supprimée";
 }
 
+
+function setAutoMemoryUI() {
+  const toggle = $("autoMemoryEnabled");
+  const status = $("autoMemoryStatus");
+  if (!toggle || !status) return;
+  toggle.checked = data.settings.autoMemory !== false;
+  status.textContent = toggle.checked ? "Détection active" : "Détection désactivée";
+}
+
+function detectMemoryFromMessage(message, storyId) {
+  if (!data.settings.autoMemory || !message) return false;
+  const text = message.trim().replace(/\s+/g, " ");
+  if (text.length < 18 || text.length > 1200) return false;
+
+  const rules = [
+    { category: "Événement", important: true, pattern: /\b(souviens[- ]toi|à retenir|a retenir|n'oublie pas|ne l'oublie pas|c'est important|événement important|evenement important)\b/i },
+    { category: "Promesse", important: true, pattern: /\b(promis|promesse|je te le promets|a promis|m'a promis|nous avons promis)\b/i },
+    { category: "Secret", important: true, pattern: /\b(secret|garde ça pour toi|ne le dis à personne|personne ne doit savoir)\b/i },
+    { category: "Relation", important: false, pattern: /\b(amoureux|amoureuse|en couple|mari et femme|sa femme|son mari|me fait confiance|je lui fais confiance|ennemi juré|me déteste|je l'aime)\b/i },
+    { category: "Personnage", important: false, pattern: /\b(s'appelle|se nomme|est le fils de|est la fille de|son prénom est|sa personnalité)\b/i }
+  ];
+  const match = rules.find(rule => rule.pattern.test(text));
+  if (!match) return false;
+
+  const normalized = text.toLocaleLowerCase("fr-FR").replace(/[.!?…]+$/g, "").trim();
+  const duplicate = data.memories.some(memory =>
+    memory.storyId === (storyId || null) &&
+    String(memory.text || "").toLocaleLowerCase("fr-FR").replace(/[.!?…]+$/g, "").trim() === normalized
+  );
+  if (duplicate) return false;
+
+  data.memories.unshift({
+    id: makeId(), storyId: storyId || null, category: match.category,
+    text, important: match.important, source: "auto", created: Date.now()
+  });
+  return true;
+}
+
 function render() {
   $("storyCount").textContent = data.stories.length;
   $("storyList").innerHTML = data.stories.map(story => `
@@ -81,11 +121,12 @@ function render() {
   $("memoryList").innerHTML = data.memories.slice().sort((a, b) => (b.important === true) - (a.important === true) || (b.created || 0) - (a.created || 0)).map(memory => `
     <article class="item memory-item">
       <div class="memory-item-head"><span class="memory-category">${esc(memory.category || "Autre")}</span>${memory.important ? '<span class="important-tag">Essentiel</span>' : ""}</div>
-      <p class="memory-story">${esc(storyName(memory.storyId))}</p>
+      <p class="memory-story">${esc(storyName(memory.storyId))}${memory.source === "auto" ? " · Détecté automatiquement" : ""}</p>
       <p class="memory-text">${esc(memory.text)}</p>
       <div class="item-actions"><button class="small" onclick="deleteMemory('${esc(memory.id)}')">Supprimer</button></div>
     </article>`).join("");
   $("emptyMemory").classList.toggle("hidden", data.memories.length > 0);
+  setAutoMemoryUI();
   updateMemoryStoryOptions();
   renderStoryMemory();
 }
@@ -135,20 +176,11 @@ $("characterForm").onsubmit = event => {
   $("characterForm").reset(); $("characterDialog").close(); save();
 };
 
-window.openMemoryDialog = () => {
-  const dialog = $("memoryDialog");
-  if (!dialog) { alert("Fenêtre de mémoire introuvable. Vérifie que index.html est bien à jour."); return; }
-  try { updateMemoryStoryOptions(); } catch (error) { console.error(error); }
-  if (activeStory && $("memoryStory")) $("memoryStory").value = activeStory.id;
-  try {
-    if (typeof dialog.showModal === "function") dialog.showModal();
-    else dialog.setAttribute("open", "");
-  } catch (error) {
-    console.error("Impossible d'ouvrir la fenêtre mémoire", error);
-    dialog.setAttribute("open", "");
-  }
+$("addMemory").onclick = () => {
+  updateMemoryStoryOptions();
+  if (activeStory) $("memoryStory").value = activeStory.id;
+  $("memoryDialog").showModal();
 };
-$("addMemory").addEventListener("click", window.openMemoryDialog);
 $("memoryForm").onsubmit = event => {
   event.preventDefault();
   const text = $("memoryText").value.trim();
@@ -197,13 +229,24 @@ function addBubble(role, text) {
   $("chatLog").scrollTop = $("chatLog").scrollHeight;
 }
 $("closeChat").onclick = () => $("chatDialog").close();
+if ($("autoMemoryEnabled")) {
+  $("autoMemoryEnabled").addEventListener("change", event => {
+    data.settings.autoMemory = event.target.checked;
+    save();
+    setAutoMemoryUI();
+  });
+}
 $("messageForm").onsubmit = event => {
   event.preventDefault();
   const text = $("messageInput").value.trim();
   if (!text || !activeStory) return;
   activeStory.messages.push({ role: "user", text, at: Date.now() });
+  const memoryDetected = detectMemoryFromMessage(text, activeStory.id);
   activeStory.updated = Date.now();
   addBubble("user", text);
+  if (memoryDetected) {
+    addBubble("system", "NOVA a détecté un souvenir potentiel et l'a ajouté à ta mémoire. Tu peux le consulter ou le supprimer dans l'onglet Mémoire.");
+  }
   $("messageInput").value = "";
   save();
 };

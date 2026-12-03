@@ -49,7 +49,12 @@
         <div class="memory-card"><strong id="memoryNotes">0</strong><span>souvenirs enregistrés</span></div>
       </div>
       <div class="section-head memory-heading"><h3>Mes souvenirs importants</h3><button id="addMemory" class="small">＋ Ajouter un souvenir</button></div>
-      <p class="muted memory-explainer">Enregistre ici les faits que NOVA devra pouvoir retrouver : événements, secrets, promesses, relations ou détails du monde. Cette version les conserve sur cet appareil ; elle ne les extrait pas encore automatiquement des conversations.</p>
+      <p class="muted memory-explainer">NOVA repère certains indices explicites dans tes messages et propose des souvenirs. Cette détection fonctionne hors ligne avec des règles simples ; elle n'a pas encore la compréhension d'un véritable modèle IA.</p>
+      <div class="auto-memory-control">
+        <label class="check-label"><input id="autoMemoryEnabled" type="checkbox" checked> Activer la détection automatique</label>
+        <span id="autoMemoryStatus" class="muted">Détection active</span>
+      </div>
+      <p class="muted memory-explainer">Les messages contenant « souviens-toi », « à retenir », « n'oublie pas », une promesse ou un secret peuvent être enregistrés automatiquement.</p>
       <div id="memoryList" class="stack"></div>
       <p id="emptyMemory" class="empty">Aucun souvenir enregistré. Ajoute le premier pour commencer à construire la mémoire de NOVA.</p>
       <div class="backup-actions">
