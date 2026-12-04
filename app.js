@@ -18,6 +18,7 @@ function normalizeData(value) {
   clean.characters.forEach(character => {
     if (!character.id) character.id = makeId();
     if (!Array.isArray(character.relationships)) character.relationships = [];
+    if (!Array.isArray(character.events)) character.events = [];
   });
   clean.memories.forEach(memory => { if (!memory.id) memory.id = makeId(); });
   return clean;
@@ -64,74 +65,137 @@ function setAutoMemoryUI() {
   status.textContent = toggle.checked ? "Détection active" : "Détection désactivée";
 }
 
-/* Reconnaissance simple des relations explicitement formulées.
-   Cette fonction fonctionne hors ligne et ne remplace pas un modèle IA. */
-function detectCharacterRelationship(message, storyId) {
-  if (!message) return false;
-  const patterns = [
-    /(?:^|[.!?]\s*)([A-ZÀ-ÖØ-Þ][\p{L}'’-]{1,30})\s+est\s+(?:mon|ma)\s+([^,.!?;]{2,40})/iu,
-    /(?:^|[.!?]\s*)([A-ZÀ-ÖØ-Þ][\p{L}'’-]{1,30})\s+est\s+(?:mon|ma)\s+([^,.!?;]{2,40})/iu
-  ];
-  let match = null;
-  for (const pattern of patterns) {
-    match = message.match(pattern);
-    if (match) break;
-  }
-  if (!match) return false;
+function normalizePhrase(value) {
+  return String(value || "").toLocaleLowerCase("fr-FR")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
+}
 
-  const name = match[1].trim();
-  const relation = match[2].trim().replace(/\s+/g, " ").replace(/[.!?]+$/, "");
-  if (!name || name.length < 2 || relation.length < 2) return false;
-
-  let character = data.characters.find(item =>
-    String(item.name || "").toLocaleLowerCase("fr-FR") === name.toLocaleLowerCase("fr-FR")
-  );
-
+function findOrCreateCharacter(name) {
+  const normalized = normalizePhrase(name);
+  let character = data.characters.find(item => normalizePhrase(item.name) === normalized);
   if (!character) {
     character = {
-      id: makeId(),
-      name,
-      age: "",
-      appearance: "",
-      personality: "",
-      backstory: "",
-      relationships: []
+      id: makeId(), name: name.trim(), age: "", appearance: "",
+      personality: "", backstory: "", relationships: [], events: []
     };
     data.characters.unshift(character);
   }
   if (!Array.isArray(character.relationships)) character.relationships = [];
+  if (!Array.isArray(character.events)) character.events = [];
+  return character;
+}
 
-  const relationKey = relation.toLocaleLowerCase("fr-FR");
+function addMemory(text, category, important, storyId, source = "auto") {
+  const normalized = normalizePhrase(text).replace(/[.!?…]+$/g, "");
+  const exists = data.memories.some(memory =>
+    (memory.storyId || null) === (storyId || null) &&
+    normalizePhrase(memory.text).replace(/[.!?…]+$/g, "") === normalized
+  );
+  if (exists) return false;
+  data.memories.unshift({
+    id: makeId(), storyId: storyId || null, category, text,
+    important: !!important, source, created: Date.now()
+  });
+  return true;
+}
+
+/* Relations prises en charge : « Lyra est mon épouse », « Kael est mon ennemi »,
+   « Lyra devient mon ex-femme », « Lyra et moi nous sommes réconciliés ». */
+function detectCharacterRelationship(message, storyId) {
+  const text = String(message || "").trim();
+  if (!text) return false;
+
+  const relationWords = [
+    "mon épouse", "ma femme", "mon mari", "mon époux", "ma compagne", "mon compagnon",
+    "ma petite amie", "mon petit ami", "ma fiancée", "mon fiancé", "mon ex-femme",
+    "mon ex-mari", "mon ex-compagne", "mon ex-compagnon", "ma mère", "mon père",
+    "ma sœur", "mon frère", "ma fille", "mon fils", "ma tante", "mon oncle",
+    "ma cousine", "mon cousin", "ma grand-mère", "mon grand-père", "mon amie",
+    "mon ami", "ma meilleure amie", "mon meilleur ami", "mon ennemie", "mon ennemi",
+    "mon rival", "ma rivale", "ma collègue", "mon collègue", "ma protégée", "mon protégé"
+  ];
+  const relationPattern = relationWords.map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const regex = new RegExp(
+    "(?:^|[.!?]\\s*)([A-ZÀ-ÖØ-Þ][\\p{L}'’-]{1,30})\\s+(?:est|devient|était)\\s+(" + relationPattern + ")\\b",
+    "iu"
+  );
+  const match = text.match(regex);
+  if (!match) return false;
+
+  const name = match[1].trim();
+  const relation = match[2].trim().replace(/\s+/g, " ");
+  const character = findOrCreateCharacter(name);
+  const relKey = normalizePhrase(relation);
   const exists = character.relationships.some(item =>
-    item.storyId === (storyId || null) &&
-    String(item.label || "").toLocaleLowerCase("fr-FR") === relationKey
+    (item.storyId || null) === (storyId || null) && normalizePhrase(item.label) === relKey
   );
   if (exists) return false;
 
   character.relationships.unshift({
-    label: relation,
-    storyId: storyId || null,
-    sourceText: message.trim(),
-    created: Date.now()
+    label: relation, storyId: storyId || null,
+    sourceText: text, created: Date.now(), status: /ex-/.test(relKey) ? "ancienne" : "actuelle"
   });
-
-  const memoryText = `${name} est ${relation}.`;
-  const memoryExists = data.memories.some(memory =>
-    memory.storyId === (storyId || null) &&
-    String(memory.text || "").toLocaleLowerCase("fr-FR") === memoryText.toLocaleLowerCase("fr-FR")
-  );
-  if (!memoryExists) {
-    data.memories.unshift({
-      id: makeId(),
-      storyId: storyId || null,
-      category: "Relation",
-      text: memoryText,
-      important: false,
-      source: "auto",
-      created: Date.now()
-    });
-  }
+  addMemory(`${name} ${match[0].trim().replace(/^[.!?]\s*/, "")}.`, "Relation", true, storyId);
   return true;
+}
+
+function detectRelationshipChange(message, storyId) {
+  const text = String(message || "").trim();
+  const patterns = [
+    { re: /(?:^|[.!?]\s*)([A-ZÀ-ÖØ-Þ][\p{L}'’-]{1,30})\s+(?:et moi\s+)?(?:nous\s+)?(?:nous sommes|sommes)\s+(réconciliés|réconciliées)/iu, label: "Réconciliation" },
+    { re: /(?:^|[.!?]\s*)([A-ZÀ-ÖØ-Þ][\p{L}'’-]{1,30})\s+(?:et moi\s+)?(?:nous\s+)?(?:nous sommes|sommes)\s+(séparés|séparées)/iu, label: "Séparation" },
+    { re: /(?:^|[.!?]\s*)([A-ZÀ-ÖØ-Þ][\p{L}'’-]{1,30})\s+(?:est devenu|est devenue|devient)\s+(?:mon|ma)\s+([^,.!?;]{2,35})/iu, label: null }
+  ];
+  for (const item of patterns) {
+    const match = text.match(item.re);
+    if (!match) continue;
+    const name = match[1].trim();
+    const label = item.label || `devient ${match[2].trim()}`;
+    const character = findOrCreateCharacter(name);
+    if (!character.relationships.some(rel =>
+      (rel.storyId || null) === (storyId || null) && normalizePhrase(rel.label) === normalizePhrase(label)
+    )) {
+      character.relationships.unshift({
+        label, storyId: storyId || null, sourceText: text,
+        created: Date.now(), status: "évolution"
+      });
+      addMemory(`${name} : ${label.toLocaleLowerCase("fr-FR")}.`, "Évolution relationnelle", true, storyId);
+      return true;
+    }
+  }
+  return false;
+}
+
+/* Détecte un événement formulé explicitement autour d'un personnage.
+   Exemple : « Lyra a été blessée pendant la bataille » ou « Kael a sauvé Lyra ». */
+function detectCharacterEvent(message, storyId) {
+  const text = String(message || "").trim();
+  if (!text) return false;
+
+  const eventHints = /\b(a été|a subi|a perdu|a gagné|a sauvé|a sauvee|a rencontré|a rencontre|a découvert|a decouvert|a promis|a juré|a jure|s'est blessé|s'est blessée|est né|est née|a disparu|est mort|est morte|a quitté|a quitte|a rejoint|a trahi|a pardonné|a pardonne|a embrassé|a embrasse|s'est marié|s'est mariée)\b/i;
+  if (!eventHints.test(text)) return false;
+
+  const names = data.characters
+    .map(character => character.name)
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  const mentioned = names.filter(name => new RegExp(`(^|[^\\p{L}])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^\\p{L}]|$)`, "iu").test(text));
+  if (!mentioned.length) return false;
+
+  let added = false;
+  mentioned.forEach(name => {
+    const character = data.characters.find(item => normalizePhrase(item.name) === normalizePhrase(name));
+    if (!character) return;
+    if (!character.events.some(event =>
+      (event.storyId || null) === (storyId || null) && normalizePhrase(event.text) === normalizePhrase(text)
+    )) {
+      character.events.unshift({ text, storyId: storyId || null, created: Date.now() });
+      added = true;
+    }
+  });
+  if (added) addMemory(text, "Événement", true, storyId);
+  return added;
 }
 
 function detectMemoryFromMessage(message, storyId) {
@@ -139,7 +203,10 @@ function detectMemoryFromMessage(message, storyId) {
   const text = message.trim().replace(/\s+/g, " ");
   if (text.length < 8 || text.length > 1200) return false;
 
-  const relationshipDetected = detectCharacterRelationship(text, storyId);
+  let detected = detectCharacterRelationship(text, storyId);
+  detected = detectRelationshipChange(text, storyId) || detected;
+  detected = detectCharacterEvent(text, storyId) || detected;
+
   const rules = [
     { category: "Événement", important: true, pattern: /\b(souviens[- ]toi|à retenir|a retenir|n'oublie pas|ne l'oublie pas|c'est important|événement important|evenement important)\b/i },
     { category: "Promesse", important: true, pattern: /\b(promis|promesse|je te le promets|a promis|m'a promis|nous avons promis)\b/i },
@@ -148,20 +215,8 @@ function detectMemoryFromMessage(message, storyId) {
     { category: "Personnage", important: false, pattern: /\b(s'appelle|se nomme|est le fils de|est la fille de|son prénom est|sa personnalité)\b/i }
   ];
   const match = rules.find(rule => rule.pattern.test(text));
-  if (!match) return relationshipDetected;
-
-  const normalized = text.toLocaleLowerCase("fr-FR").replace(/[.!?…]+$/g, "").trim();
-  const duplicate = data.memories.some(memory =>
-    memory.storyId === (storyId || null) &&
-    String(memory.text || "").toLocaleLowerCase("fr-FR").replace(/[.!?…]+$/g, "").trim() === normalized
-  );
-  if (!duplicate) {
-    data.memories.unshift({
-      id: makeId(), storyId: storyId || null, category: match.category,
-      text, important: match.important, source: "auto", created: Date.now()
-    });
-  }
-  return true;
+  if (match) detected = addMemory(text, match.category, match.important, storyId) || detected;
+  return detected;
 }
 
 function render() {
@@ -184,7 +239,8 @@ function render() {
       <h3>${esc(character.name)}</h3>
       <p>${esc(character.age || "Âge non précisé")}</p>
       <p>${esc(character.personality || "Personnalité à définir")}</p>
-      ${(character.relationships || []).length ? `<p class="character-relations"><strong>Relations :</strong> ${(character.relationships || []).map(item => esc(item.label) + (item.storyId ? " · " + esc(storyName(item.storyId)) : "")).join(" ; ")}</p>` : ""}
+      ${(character.relationships || []).length ? `<p class="character-relations"><strong>Relations :</strong> ${(character.relationships || []).map(item => esc(item.label) + (item.status === "évolution" ? " · évolution" : "") + (item.storyId ? " · " + esc(storyName(item.storyId)) : "")).join(" ; ")}</p>` : ""}
+      ${(character.events || []).length ? `<p class="character-events"><strong>Événements :</strong> ${(character.events || []).slice(0, 5).map(item => esc(item.text) + (item.storyId ? " · " + esc(storyName(item.storyId)) : "")).join(" ; ")}</p>` : ""}
       <div class="item-actions"><button class="small" onclick="deleteCharacter('${esc(character.id)}')">Supprimer</button></div>
     </article>`).join("");
   $("emptyCharacters").classList.toggle("hidden", data.characters.length > 0);
@@ -245,7 +301,7 @@ $("characterForm").onsubmit = event => {
   data.characters.unshift({
     id: makeId(), name: $("characterName").value.trim(), age: $("characterAge").value,
     appearance: $("characterAppearance").value, personality: $("characterPersonality").value,
-    backstory: $("characterBackstory").value, relationships: []
+    backstory: $("characterBackstory").value, relationships: [], events: []
   });
   $("characterForm").reset(); $("characterDialog").close(); save();
 };
@@ -274,7 +330,10 @@ window.deleteStory = id => {
   if (!confirm("Supprimer cette histoire ? Les souvenirs liés à cette histoire seront conservés comme mémoire générale.")) return;
   data.stories = data.stories.filter(story => story.id !== id);
   data.memories.forEach(memory => { if (memory.storyId === id) memory.storyId = null; });
-  data.characters.forEach(character => (character.relationships || []).forEach(item => { if (item.storyId === id) item.storyId = null; }));
+  data.characters.forEach(character => {
+    (character.relationships || []).forEach(item => { if (item.storyId === id) item.storyId = null; });
+    (character.events || []).forEach(item => { if (item.storyId === id) item.storyId = null; });
+  });
   if (activeStory?.id === id) { activeStory = null; $("chatDialog").close(); }
   save();
 };
